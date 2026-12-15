@@ -1,0 +1,133 @@
+/* The page paints its own background and text. An app that leaves them to
+ * the browser default gets text coloured for the OS scheme on top of whatever
+ * the host put behind the iframe — white on white when the two disagree.
+ *
+ * The theme comes from the host: app.js copies `anna.theme` to
+ * <html data-theme>. Until the SDK has connected (and in a standalone
+ * preview) the OS preference decides. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #1f2328;
+  --muted: #656d76;
+  --border: #d0d7de;
+  --surface: #f6f8fa;
+  --btn-bg: #ddeaf6;
+  --btn-fg: #0b3a63;
+  --ok: #1a7f37;
+  --err: #c0392b;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #16171b;
+  --fg: #e6e8eb;
+  --muted: #9aa3ad;
+  --border: #3a3f47;
+  --surface: #1f2126;
+  --btn-bg: #24476a;
+  --btn-fg: #e6f1fb;
+  --ok: #56d364;
+  --err: #ff7b72;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #16171b;
+    --fg: #e6e8eb;
+    --muted: #9aa3ad;
+    --border: #3a3f47;
+    --surface: #1f2126;
+    --btn-bg: #24476a;
+    --btn-fg: #e6f1fb;
+    --ok: #56d364;
+    --err: #ff7b72;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 1.25rem;
+  max-width: 720px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+h1 { margin: 0 0 0.25rem; font-size: 1.4rem; }
+h2 { margin: 1.5rem 0 0.5rem; font-size: 1.05rem; }
+.muted { color: var(--muted); font-size: 0.9rem; margin: 0.2rem 0; }
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+section { border-top: 1px solid var(--border); padding-top: 0.5rem; }
+
+textarea {
+  font: inherit;
+  display: block;
+  margin: 0.4rem 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+}
+#doc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
+
+button {
+  font: inherit;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-row { display: flex; gap: 0.4rem; margin: 0.3rem 0; }
+
+.out {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6rem;
+  margin: 0.4rem 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 1.5rem;
+  font-size: 0.85rem;
+}
+.out.err { color: var(--err); }
+.out[hidden] { display: none; }
+
+.calls {
+  list-style: none;
+  margin: 0.4rem 0;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+.calls li {
+  padding: 0.25rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.calls li.ok { color: var(--ok); }
+.calls li.failed { color: var(--err); }
+
+.preview {
+  display: block;
+  max-width: 100%;
+  margin: 0.4rem 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.preview[hidden] { display: none; }
+
+.where { display: block; margin: 0.6rem 0 0.2rem; font-size: 0.9rem; }
+.where select { margin-left: 0.4rem; max-width: 100%; font: inherit; }

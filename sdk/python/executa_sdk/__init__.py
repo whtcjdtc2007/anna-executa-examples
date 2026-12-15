@@ -28,6 +28,8 @@ from .agent import (  # noqa: F401
     AgentSession,
     AgentSessionClient,
     AgentError,
+    ToolCall,
+    ToolHandler,
     METHOD_AGENT_SESSION_CREATE,
     METHOD_AGENT_SESSION_RUN,
     METHOD_AGENT_SESSION_CANCEL,
@@ -62,6 +64,10 @@ from .credentials import (  # noqa: F401
     CredentialsError,
     METHOD_CREDENTIALS_LIST_ACCOUNTS,
     METHOD_CREDENTIALS_GET_TOKEN,
+)
+from .peers import (  # noqa: F401
+    PeersClient,
+    PeersError,
 )
 from .web import (  # noqa: F401
     WebClient,
@@ -103,6 +109,8 @@ __all__ = [
     "AgentSession",
     "AgentSessionClient",
     "AgentError",
+    "ToolCall",
+    "ToolHandler",
     "ImageClient",
     "MediaClient",
     "MediaError",
@@ -116,6 +124,8 @@ __all__ = [
     "EmbeddingsError",
     "CredentialsClient",
     "CredentialsError",
+    "PeersClient",
+    "PeersError",
     "WebClient",
     "WebError",
     "InvokeContext",

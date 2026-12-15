@@ -1,0 +1,14 @@
+{
+  "slug": "session-tools-demo",
+  "name": "Session Tools Demo",
+  "version": "0.1.0",
+  "tagline": "Give an agent session your app's own functions as tools — the SDK runs the tool-calling loop.",
+  "description": "Session Tools Demo shows **session-scoped custom tools** for `anna.agent.session`.\n\nThe app is a tiny document editor. When it creates its agent session it passes three of its own functions as tools — `read_document`, `replace_text` and `render_preview` — each with a name, a description and a JSON Schema, plus a local handler. The model decides when to call them; the SDK runs the handler inside the page and returns the result to the host, which continues the same run. The app contains no tool loop.\n\n**What it demonstrates**\n\n- Tool definitions and handlers passed at session create (`tools` + `toolHandlers`).\n- A tool that changes app state (`replace_text` edits the textarea you are looking at).\n- A tool that fails (`replace_text` throws when the text is not found) — the model sees the error and corrects itself.\n- A tool that returns an image (`render_preview`) which a vision model can look at.\n- The frames a run emits for each call (`tool_call`, `tool_end`), shown as a live log.\n- The same tools **executed in an Executa** instead: an optional bundled Executa defines them with the Python SDK (`tools` + `tool_handlers`) and runs the handlers in its own process. A switch on the page picks where the tools run.\n\nNo manifest tool declaration: the tools exist only in the session and run only where their handlers are.\n\n**How to use**\n\nEdit the document if you like, type an instruction (the default asks the model to fix the typos) and press Run.",
+  "category": "developer-tools",
+  "_comment_bundled_executas": "Executas that ship inside this app. `anna-app apps publish` publishes each one first, then substitutes its server-minted tool_id into every `bundled:<handle>` reference in manifest.json (in memory — the file on disk is never mutated). The `session-tools` handle maps to ./executas/session-tools-python.",
+  "bundled_executas": {
+    "session-tools": {
+      "path": "./executas/session-tools-python"
+    }
+  }
+}

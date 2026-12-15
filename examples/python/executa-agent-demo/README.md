@@ -26,6 +26,7 @@ adds the L2 surface — multi-turn agent runs with tool use — by going through
 |---|---|
 | `ask_agent({question, label?})` | Mint a session, run one agent turn, return the final text |
 | `ask_complete({prompt, max_tokens?})` | Single-shot stateless completion |
+| `ask_with_tools({question})` | One agent turn that can call two functions of this process (`local_clock`, `count_words`) as **session tools** |
 
 ## Manifest
 
@@ -77,6 +78,31 @@ for await (const frame of session.run("hello")) {
 }
 await session.delete();
 ```
+
+## Session tools
+
+`ask_with_tools` gives its session two tools that exist only in that session
+and run in this plugin process (requires `executa-sdk` ≥ 0.5.0 and a host that
+supports session tools):
+
+```python
+session = await agent.create(
+    tools=[{"name": "count_words", "description": "Count the words in a text exactly.",
+            "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}},
+                            "required": ["text"], "additionalProperties": False}}],
+    tool_handlers={"count_words": lambda args, call: {"words": len(args["text"].split())}},
+)
+async for frame in session.run("How many words are in 'to be or not to be'?"):
+    ...
+```
+
+`tools` goes to the host; `tool_handlers` stays here. When the model picks a
+tool the host pushes a `tool_call` frame, the SDK runs the handler and submits
+its return value, and the same run continues — there is no tool loop in the
+plugin. Handlers fire when the frame arrives, so the stdin loop must pass
+notifications to `agent.dispatch_notification(msg)`. For a full example with
+a failing tool and an image result see
+[`anna-app-session-tools-demo`](../../anna-app-session-tools-demo/).
 
 ## Run locally
 
@@ -188,4 +214,7 @@ executa:
   `agent.dispatch_notification(msg)`; against an older Anna Agent the same
   `async for frame` code simply receives every frame when the run completes.
 * `agent/session.history` returns an empty list pending a public GET endpoint.
-* Single run frame cap: 4096.
+* A response carries at most 4096 frames. A longer run is delivered through
+  live frames only (`frames: []`, `frames_omitted: true` in the response), so
+  it needs the stdin loop wired as above; hosts that predate this abort such
+  a run at 4096 frames.

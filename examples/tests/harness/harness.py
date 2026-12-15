@@ -14,12 +14,13 @@ package is still alpha, so keep the coupling here.
 
 from __future__ import annotations
 
+import inspect
 import sys
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from anna_app_runtime_local import LocalDispatcherSession
-from anna_app_runtime_local.executa import ExecutaPool, ExecutaSpec
+from anna_app_runtime_local.executa import PLUGIN_NOTIFY, ExecutaPool, ExecutaSpec
 from anna_app_runtime_local.session import LocalServerRequestHandler
 from anna_app_runtime_local.store import InMemoryWindowStore
 
@@ -38,15 +39,29 @@ _MANIFEST = {
     },
 }
 
-HostResponse = dict | Callable[[dict], dict]
+HostResponse = dict | Callable[[dict], dict | Awaitable[dict]]
+
+
+def push_live_frame(run_id: str, seq: int, frame: dict) -> bool:
+    """Push one ``agent/session.frame`` to the plugin whose reverse RPC is being
+    answered — what the Node bridge does while an agent run is in flight. Only
+    valid inside a host response (it relies on the runtime's per-call sink)."""
+    sink = PLUGIN_NOTIFY.get()
+    return sink is not None and sink(
+        {
+            "method": "agent/session.frame",
+            "params": {"run_id": run_id, "seq": seq, "frame": {**frame, "seq": seq}},
+        }
+    )
 
 
 class Harness:
     """One plugin process + one runtime session.
 
     ``responses`` maps a ``host.<ns>.<method>`` to the result the fake host
-    returns (a dict, or a callable taking the forwarded args); unlisted
-    methods answer ``{}``. ``host_calls`` is everything the runtime forwarded.
+    returns (a dict, or a callable — sync or async — taking the forwarded
+    args); unlisted methods answer ``{}``. ``host_calls`` is everything the
+    runtime forwarded.
     """
 
     def __init__(self, plugin: str, responses: dict[str, HostResponse] | None = None):
@@ -78,7 +93,11 @@ class Harness:
     async def _host_call(self, method: str, args: dict) -> dict:
         self.host_calls.append((method, dict(args)))
         response = self.responses.get(method, {})
-        return response(args) if callable(response) else response
+        if callable(response):
+            response = response(args)
+            if inspect.isawaitable(response):
+                response = await response
+        return response
 
     @property
     def host_methods(self) -> list[str]:

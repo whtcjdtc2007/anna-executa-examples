@@ -14,6 +14,7 @@ on:
       - "examples/anna-app-media-studio/executas/**"
       - "examples/anna-app-aps-files-demo/executas/**"
       - "examples/anna-app-credentials-demo/executas/**"
+      - "examples/anna-app-session-tools-demo/executas/**"
       - "sdk/python/**"
       - ".github/workflows/executa-reverse-rpc-smoke.yml"
   pull_request:
@@ -23,6 +24,7 @@ on:
       - "examples/anna-app-media-studio/executas/**"
       - "examples/anna-app-aps-files-demo/executas/**"
       - "examples/anna-app-credentials-demo/executas/**"
+      - "examples/anna-app-session-tools-demo/executas/**"
       - "sdk/python/**"
       - ".github/workflows/executa-reverse-rpc-smoke.yml"
 

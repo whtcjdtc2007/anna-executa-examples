@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Anna Executa demonstrating reverse-RPC agent.session.* parity with anna-app iframes"
 requires-python = ">=3.10"
 dependencies = [
-    "executa-sdk>=0.1.0",
+    # Session tools (create(tools=, tool_handlers=)) arrive in 0.5.0.
+    "executa-sdk>=0.5.0",
 ]
 
 [project.scripts]

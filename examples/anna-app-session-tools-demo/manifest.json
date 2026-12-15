@@ -1,0 +1,47 @@
+{
+  "schema": 4,
+  "required_executas": [],
+  "optional_executas": [
+    {
+      "tool_id": "bundled:session-tools",
+      "min_version": "0.1.0",
+      "version": "latest"
+    }
+  ],
+  "system_prompt_addendum": "The user has the Session Tools Demo app open. It demonstrates session-scoped custom tools: the app gives its own agent session three of its functions (read_document, replace_text, render_preview) as tools, and the SDK runs them inside the app — in the page, or in its bundled Executa — when the model picks them. Those tools exist only inside the app's own session — you cannot call them from this conversation. You do not need to summon any windows.",
+  "tags": ["demo", "agent", "session", "tools", "function-calling"],
+  "ui": {
+    "bundle": {
+      "format": "static-spa",
+      "entry": "index.html",
+      "external_origins": []
+    },
+    "views": [
+      {
+        "name": "main",
+        "title": "Session Tools Demo",
+        "default": true,
+        "entry": "index.html",
+        "min_size": { "w": 460, "h": 620 },
+        "default_size": { "w": 620, "h": 820 },
+        "resizable": true,
+        "movable": true,
+        "single_instance": true
+      }
+    ],
+    "host_api": {
+      "agent": {
+        "tools": []
+      }
+    },
+    "csp_overrides": {
+      "script-src": ["'self'"],
+      "img-src": ["'self'", "data:"]
+    },
+    "state_merge": "last_writer_wins"
+  },
+  "dev": {
+    "fixtures": ["fixtures/*.jsonl"],
+    "user_id": 1
+  }
+}
