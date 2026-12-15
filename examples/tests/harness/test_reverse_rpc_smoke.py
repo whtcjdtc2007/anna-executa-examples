@@ -14,9 +14,10 @@ plugin on the real runtime (see ``harness.py``) and checks which
 from __future__ import annotations
 
 import asyncio
+import base64
 from contextlib import asynccontextmanager
 
-from harness import TOOL_ID, Harness
+from harness import TOOL_ID, Harness, push_live_frame
 
 WEB = "anna-app-web-search-demo/executas/web-search-via-executa-python/web_search_via_executa_plugin.py"
 MEDIA = "anna-app-media-studio/executas/clip-narrator/clip_narrator.py"
@@ -25,6 +26,7 @@ CREDENTIALS = (
     "anna-app-credentials-demo/executas/credentials-via-executa-python/"
     "credentials_via_executa_plugin.py"
 )
+SESSION_TOOLS = "anna-app-session-tools-demo/executas/session-tools-python/session_tools_plugin.py"
 
 
 @asynccontextmanager
@@ -161,3 +163,90 @@ def test_credentials_demo_reaches_both_credentials_methods():
         ("host.credentials.listAccounts", {"provider": "google", "tool_id": TOOL_ID}),
         ("host.credentials.getToken", {"provider": "google", "tool_id": TOOL_ID}),
     ]
+
+
+def test_session_tools_demo_runs_its_handlers_in_the_plugin():
+    """Session tools over reverse RPC: ``tools`` reach the host at create, each
+    live ``tool_call`` frame runs its handler inside the plugin, and the answer
+    comes back as ``agent/session.tool_result`` — while the run is in flight."""
+    document = "Meeting notes\n- Ship teh release\n- Review teh changelog"
+    tool_calls = [
+        ("read_document", {}),
+        ("replace_text", {"find": "teh", "replace": "the"}),
+        ("replace_text", {"find": "no such text", "replace": "x"}),
+        ("render_preview", {}),
+    ]
+
+    async def scenario():
+        answers: asyncio.Queue = asyncio.Queue()
+
+        async def run(args: dict) -> dict:
+            frames = []
+            for seq, (name, arguments) in enumerate(tool_calls):
+                frame = {
+                    "event": "tool_call",
+                    "call_id": f"call-{seq}",
+                    "name": name,
+                    "arguments": arguments,
+                    "timeout_ms": 120000,
+                }
+                assert push_live_frame(args["run_id"], seq, frame)
+                # The model's turn only continues once the tool has answered.
+                await asyncio.wait_for(answers.get(), 10)
+                frames.append({**frame, "seq": seq})
+            frames.append({"event": "delta", "text": "Fixed 2 typos.", "seq": len(frames)})
+            return {"run_id": args["run_id"], "stream_id": "strm_1", "frames": frames}
+
+        def tool_result(args: dict) -> dict:
+            answers.put_nowait(args)
+            return {"accepted": True, "truncated": False}
+
+        responses = {
+            "host.agent.session.create": lambda args: {
+                "app_session_uuid": "aps_tools",
+                "expires_in": 600,
+                "granted_tools": [t["name"] for t in args["tools"]],
+            },
+            "host.agent.session.run": run,
+            "host.agent.session.tool_result": tool_result,
+        }
+        async with running(SESSION_TOOLS, responses) as h:
+            out = await h.invoke(
+                "document_agent", {"op": "run", "prompt": "Fix the typos.", "document": document}
+            )
+            return out, h.host_calls
+
+    out, host_calls = asyncio.run(scenario())
+    assert out["ok"] is True, out
+    result = out["result"]
+
+    methods = [method for method, _ in host_calls]
+    assert methods == [
+        "host.agent.session.create",
+        "host.agent.session.run",
+        *["host.agent.session.tool_result"] * 4,
+    ]
+    create = host_calls[0][1]
+    assert [t["name"] for t in create["tools"]] == ["read_document", "replace_text", "render_preview"]
+    assert "tool_handlers" not in create  # handlers never leave the plugin
+    assert host_calls[1][1]["stream"] is True
+
+    read, replaced, missed, preview = (args for _, args in host_calls[2:])
+    assert read == {
+        "app_session_uuid": "aps_tools",
+        "call_id": "call-0",
+        "content": "1: Meeting notes\n2: - Ship teh release\n3: - Review teh changelog",
+    }
+    assert replaced["content"] == "Replaced 2 occurrence(s)." and "is_error" not in replaced
+    # A handler that raises answers at once with the message, flagged as a failure.
+    assert missed["is_error"] is True and "does not occur" in missed["content"]
+    image = preview["attachments"][0]
+    assert image["type"] == "image/png"
+    assert base64.b64decode(image["data"]).startswith(b"\x89PNG\r\n\x1a\n")
+
+    # The handlers edited the plugin's copy of the document.
+    assert result["document"] == document.replace("teh", "the")
+    assert result["reply"] == "Fixed 2 typos."
+    assert [c["name"] for c in result["calls"]] == [name for name, _ in tool_calls]
+    assert result["granted_tools"] == ["read_document", "replace_text", "render_preview"]
+    assert result["preview_png"] == image["data"]

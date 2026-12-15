@@ -12,10 +12,12 @@ anna-app iframes for LLM access:
   anna-app's ``llm.runAgent()`` so the same prompts work in both
   surfaces unchanged.
 
-It exposes two tools:
+It exposes three tools:
 
 * ``ask_agent``  — multi-turn agent run via ``agent/session.run``
 * ``ask_complete`` — single-shot stateless completion via ``agent/complete``
+* ``ask_with_tools`` — an agent run that can call two functions of THIS
+  process (session tools: ``tools`` + ``tool_handlers`` at ``create``)
 
 End-to-end requirements:
 
@@ -57,6 +59,8 @@ from executa_sdk import (  # noqa: E402
     PROTOCOL_VERSION_V2,
     SamplingClient,
     SamplingError,
+    ToolCall,
+    bind_invoke,
 )
 
 # ─── Manifest ────────────────────────────────────────────────────────
@@ -84,6 +88,16 @@ MANIFEST = {
             "parameters": [
                 {"name": "prompt", "type": "string", "description": "Prompt to send.", "required": True},
                 {"name": "max_tokens", "type": "integer", "description": "Max output tokens.", "required": False, "default": 256},
+            ],
+        },
+        {
+            "name": "ask_with_tools",
+            "description": (
+                "Run one agent turn that can call two functions of this plugin process "
+                "(local_clock, count_words) as session tools."
+            ),
+            "parameters": [
+                {"name": "question", "type": "string", "description": "User question for the agent.", "required": True},
             ],
         },
     ],
@@ -154,6 +168,72 @@ async def _ask_agent(question: str, label: str | None = None) -> dict:
             await session.delete()
         except AgentError:
             pass
+
+
+# Session tools: defined when the session is created, executed in this process.
+# ``tools`` is what the model sees; the handlers never leave the plugin.
+SESSION_TOOLS = [
+    {
+        "name": "local_clock",
+        "description": "The current date and time on the machine this plugin runs on (ISO 8601 with UTC offset).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "count_words",
+        "description": "Count the words in a text exactly.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+def _local_clock(arguments: dict, call: ToolCall) -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _count_words(arguments: dict, call: ToolCall) -> dict:
+    # Any JSON-serializable value works; a dict is sent to the model as JSON.
+    return {"words": len(arguments["text"].split())}
+
+
+async def _ask_with_tools(question: str) -> dict:
+    """One agent turn whose tools run here. There is no tool loop to write:
+    the SDK calls the handler when a ``tool_call`` frame arrives and submits
+    what it returns; the host continues the same run."""
+    session = await agent.create(
+        label="executa-agent-demo tools",
+        tools=SESSION_TOOLS,
+        tool_handlers={"local_clock": _local_clock, "count_words": _count_words},
+    )
+    try:
+        deltas: list[str] = []
+        called: list[str] = []
+        async for frame in session.run(question):
+            if frame.get("event") == "delta":
+                deltas.append(frame.get("text") or "")
+            elif frame.get("event") == "tool_call":
+                called.append(frame.get("name"))  # for display; already being handled
+        return {
+            "answer": "".join(deltas),
+            "tools_called": called,
+            "granted_tools": session.granted_tools,
+        }
+    finally:
+        try:
+            await session.delete()
+        except AgentError:
+            pass
+
+
+async def _in_invoke(params: dict, coro):
+    # Stamps context.invoke_id on every reverse RPC issued by ``coro`` — and on
+    # the tool results: a handler runs in the invoke its run was started from.
+    with bind_invoke(params):
+        return await coro
 
 
 async def _ask_complete(prompt: str, max_tokens: int = 256) -> dict:
@@ -237,10 +317,12 @@ def _handle_invoke(req_id, params: dict) -> dict:
         coro = _ask_agent(**args)
     elif tool == "ask_complete":
         coro = _ask_complete(**args)
+    elif tool == "ask_with_tools":
+        coro = _ask_with_tools(**args)
     else:
         return _make_response(req_id, error={"code": -32601, "message": f"Unknown tool: {tool}"})
 
-    fut = asyncio.run_coroutine_threadsafe(coro, _loop)
+    fut = asyncio.run_coroutine_threadsafe(_in_invoke(params, coro), _loop)
     try:
         data = fut.result(timeout=180.0)
     except (AgentError, SamplingError) as e:
@@ -272,6 +354,7 @@ def _handle_message(line: str) -> None:
         print(f"⚠️  unmatched response id={msg.get('id')!r}", file=sys.stderr)
         return
     # Live frame of an in-flight `agent/session.run` (host → plugin notification).
+    # Session tools depend on this line: a `tool_call` frame starts its handler here.
     elif agent.dispatch_notification(msg):
         return
 

@@ -49,6 +49,11 @@ anna-executa-examples/
 │                                        #     anna.files.* 上传渲染好的 HTML → publish 到长期
 │                                        #     有效的公开 URL → republish（URL 不变、版本 +1）/
 │                                        #     update 元数据 / revoke（即时墓碑）；ui.host_api.share
+│   └── anna-app-session-tools-demo/     # ⭐ Anna App — 会话级自定义工具：把 App 自己的函数以
+│                                        #     tools + toolHandlers 交给 anna.agent.session，由 SDK
+│                                        #     负责 tool-calling 循环（文本与图片结果、失败工具）
+│                                        #     ——在页面里执行，或在随装 Executa 里执行（Python SDK：
+│                                        #     agent.create(tools=…, tool_handlers=…)）
 ├── sdk/                                 # Sampling 示例所使用的参考 SDK
 │   ├── python/                          # executa_sdk
 │   ├── nodejs/                          # @anna/executa-sdk

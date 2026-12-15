@@ -1,0 +1,23 @@
+{
+  "slug": "session-tools",
+  "name": "Session Tools (Executa)",
+  "version": "0.1.0",
+  "executa_type": "tool",
+  "description": "Exposes one `document_agent` tool that runs an agent session with three session tools — `read_document`, `replace_text`, `render_preview` — defined at session create and executed inside the plugin process. The Session Tools Demo app uses it to run the same tools in an Executa instead of in the page.",
+
+  "tool_id": "tool-test-session-tools-12345678",
+  "type": "python",
+  "enabled": true,
+
+  "distribution": {
+    "active": "local",
+    "profiles": {
+      "local": {
+        "type": "local",
+        "supports_protocol": true
+      }
+    }
+  },
+
+  "_comment": "Publish metadata (slug/name/version/executa_type) is read by `anna-app apps publish`; the dev fields (tool_id/type/enabled) are read by `anna-app dev`. This dir is the `session-tools` handle referenced by app.json#bundled_executas, and the app lists it under optional_executas — set `enabled` to false to run the app without it (the page then runs the tools itself only)."
+}

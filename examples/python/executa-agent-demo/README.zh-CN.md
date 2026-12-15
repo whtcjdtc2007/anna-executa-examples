@@ -19,6 +19,7 @@
 |---|---|
 | `ask_agent({question, label?})` | 创建 session、跑一轮 agent、返回最终文本 |
 | `ask_complete({prompt, max_tokens?})` | 单轮无状态 completion |
+| `ask_with_tools({question})` | 跑一轮 agent，模型可以调用本进程里的两个函数（`local_clock`、`count_words`）——**会话工具** |
 
 ## Manifest
 
@@ -64,6 +65,28 @@ for await (const frame of session.run("hello")) {
 }
 await session.delete();
 ```
+
+## 会话工具
+
+`ask_with_tools` 给它的会话两个只属于该会话、在本插件进程里执行的工具
+（需要 `executa-sdk` ≥ 0.5.0，且宿主支持会话工具）：
+
+```python
+session = await agent.create(
+    tools=[{"name": "count_words", "description": "Count the words in a text exactly.",
+            "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}},
+                            "required": ["text"], "additionalProperties": False}}],
+    tool_handlers={"count_words": lambda args, call: {"words": len(args["text"].split())}},
+)
+async for frame in session.run("How many words are in 'to be or not to be'?"):
+    ...
+```
+
+`tools` 发给宿主，`tool_handlers` 留在本进程。模型选中工具后，宿主推来一帧
+`tool_call`，SDK 执行 handler 并提交返回值，同一次 run 继续——插件里不需要写
+工具循环。handler 在帧到达时触发，所以 stdin 循环必须把通知交给
+`agent.dispatch_notification(msg)`。带失败工具与图片结果的完整示例见
+[`anna-app-session-tools-demo`](../../anna-app-session-tools-demo/)。
 
 ## 本地运行
 
@@ -160,4 +183,4 @@ Anna Agent 自动把 `sampling_token` 注入反向 RPC 的 `ctx`，executa 用
 
 * `agent/session.run` 是**缓冲式**的 —— Anna Agent 在 run 完整结束后一次性返回所有 frame；SDK API 与真实流式一致，未来切换不需要改业务代码。
 * `agent/session.history` 暂返回空数组，等待 public GET 端点。
-* 单 run 帧数上限 4096。
+* 响应最多携带 4096 帧。更长的 run 只经实时帧送达（响应里 `frames: []`、`frames_omitted: true`），因此 stdin 循环必须把通知交给 `agent.dispatch_notification(msg)`；较旧的宿主会在 4096 帧处中止这类 run。

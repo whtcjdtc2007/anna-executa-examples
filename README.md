@@ -44,6 +44,11 @@ anna-executa-examples/
 │                                        #     over both channels (Host API + Reverse RPC via a bundled Executa)
 │                                        #     with the same code, shared sessions, plus workspace best practices
 │                                        #     (fixed-client affinity, absolute paths, nonce-verified writes)
+│   └── anna-app-session-tools-demo/     # ⭐ Anna App — session-scoped custom tools: pass your app's own
+│                                        #     functions to anna.agent.session as tools + toolHandlers; the SDK
+│                                        #     runs the tool-calling loop (text and image results, failing tool)
+│                                        #     — in the page, or in its bundled Executa (Python SDK:
+│                                        #     agent.create(tools=…, tool_handlers=…))
 │   └── anna-app-background-demo/        # ⭐ Anna App — backend-owned tasks: the page only triggers, the Executa
 │                                        #     runs every reverse RPC outside any invoke and keeps its own state;
 │                                        #     reopen the app to see the task's complete current state

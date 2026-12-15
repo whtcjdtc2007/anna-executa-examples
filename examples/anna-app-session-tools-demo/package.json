@@ -1,0 +1,14 @@
+{
+  "name": "anna-app-session-tools-demo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Anna App that gives its agent session three of its own functions as session-scoped custom tools (tools + toolHandlers); the SDK runs the tool-calling loop.",
+  "scripts": {
+    "dev": "anna-app dev",
+    "dev:mock": "anna-app dev --mock-llm fixtures/happy-path.jsonl",
+    "validate": "anna-app validate"
+  },
+  "devDependencies": {
+    "@anna-ai/cli": "^0.1.74"
+  }
+}
