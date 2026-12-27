@@ -45,7 +45,8 @@ Agent 向每个 Executa 子进程注入**存在即可用**的环境变量：
 | 本 Executa（使用平台运行时） | ≈ 5 MiB | ≈ 20 MiB |
 
 做法：`puppeteer-core` + `executablePath`（绝不用全量 `puppeteer` 包——
-设置 `"puppeteer": {"skipDownload": true}`）、两行 shell 壳入口
+设置 `"puppeteer": {"skipDownload": true}`；启动时带 `--disable-field-trial-config`，
+否则 Mac 熄屏时截图会卡住）、两行 shell 壳入口
 `exec "$ANNA_NODE_EXECUTABLE" …`、以及 `executa.json` 里的
 `runtime.requires`，让 Phase 2 之前的 Agent 在安装期以结构化的
 `reason_code: runtime_missing` 拒绝，而不是 invoke 时崩溃。

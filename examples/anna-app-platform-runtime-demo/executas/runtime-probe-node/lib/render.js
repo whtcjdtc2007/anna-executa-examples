@@ -23,9 +23,16 @@ const HTML_MAX_BYTES = 512 * 1024;
 const PNG_INLINE_MAX_BYTES = 1024 * 1024;
 const RENDER_TIMEOUT_MS = 30_000;
 
-// Cloud microVMs: non-root w/o user namespaces + tiny /dev/shm — both flags
-// are required there and harmless on desktop.
-const CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage"];
+const CHROME_ARGS = [
+  // Chrome for Testing turns on Chromium's list of test experiments. One of
+  // them (in Chrome 145) stops drawing while a Mac's display is off, and the
+  // screenshot then never comes. Playwright passes this flag; Puppeteer does not.
+  "--disable-field-trial-config",
+  // Cloud microVMs: non-root w/o user namespaces + tiny /dev/shm — both flags
+  // are required there and harmless on desktop.
+  "--no-sandbox",
+  "--disable-dev-shm-usage",
+];
 
 function outputDir() {
   const root = process.env.ANNA_WORKSPACE_DIR

@@ -63,7 +63,8 @@ keep this demo useful on pre-contract Agents and is flagged with a warning.)
 | this Executa (platform runtimes) | ≈ 5 MiB | ≈ 20 MiB |
 
 How: `puppeteer-core` + `executablePath` (never the full `puppeteer` package —
-set `"puppeteer": {"skipDownload": true}`), a 2-line shell shim entrypoint
+set `"puppeteer": {"skipDownload": true}`; launch with
+`--disable-field-trial-config`, or screenshots hang while a Mac's display is off), a 2-line shell shim entrypoint
 `exec "$ANNA_NODE_EXECUTABLE" …`, and `runtime.requires` in `executa.json` so
 pre-Phase-2 Agents reject the install with a structured
 `reason_code: runtime_missing` instead of crashing at invoke time.
