@@ -2,7 +2,7 @@
 
 `MediaClient` lets an Executa plugin issue reverse JSON-RPC requests for
 ``video/generate`` / ``video/get_job`` / ``video/cancel_job``,
-``music/generate`` / ``music/get_job`` / ``music/cancel_job`` and
+``music/generate`` / ``music/edit`` / ``music/get_job`` / ``music/cancel_job`` and
 ``audio/speak`` / ``audio/transcribe`` to its host Agent — the Agent proxies to Nexus's
 ``/api/v1/copilot/media/*`` endpoints using a short-lived ``media_token``
 (aud=executa-media) the host minted at invoke time.
@@ -84,6 +84,7 @@ METHOD_AUDIO_SPEAK = "audio/speak"
 METHOD_AUDIO_TRANSCRIBE = "audio/transcribe"
 # music (matrix-nexus docs/design/platform-media-generation-music.md §11.2)
 METHOD_MUSIC_GENERATE = "music/generate"
+METHOD_MUSIC_EDIT = "music/edit"
 METHOD_MUSIC_GET_JOB = "music/get_job"
 METHOD_MUSIC_CANCEL_JOB = "music/cancel_job"
 
@@ -437,6 +438,72 @@ class MediaClient:
             params["idempotencyKey"] = idempotency_key
         return await self._call(METHOD_MUSIC_GENERATE, params, timeout)
 
+    async def music_edit(
+        self,
+        *,
+        operation: str,
+        audio_url: str,
+        prompt: str,
+        lyrics: Optional[str] = None,
+        instrumental: Optional[bool] = None,
+        start_sec: Optional[float] = None,
+        end_sec: Optional[float] = None,
+        before_sec: Optional[float] = None,
+        after_sec: Optional[float] = None,
+        strength: Optional[float] = None,
+        seed: Optional[int] = None,
+        model: Optional[str] = None,
+        client_tag: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+        timeout: float = DEFAULT_TIMEOUT,
+    ) -> dict:
+        """Submit an async job that edits existing audio (``music/edit``).
+
+        ``operation`` is ``"replace"`` (regenerate ``start_sec``–``end_sec``),
+        ``"extend"`` (add ``before_sec`` / ``after_sec``) or ``"cover"``.
+        ``audio_url`` must be a PCM WAV in platform storage. Pass either
+        ``lyrics`` or ``instrumental=True``. Limits are in the catalog under
+        ``capabilities.edit``; an invalid field raises :class:`MediaError`
+        ``-32162`` with ``.data["field"]`` before anything is charged.
+
+        Returns the same job object as :meth:`music_generate`. Jobs submitted
+        by a plugin are not visible to the App page: wait for the result here
+        and save the audio.
+        """
+        params = {
+            "operation": operation,
+            "audioUrl": audio_url,
+            "prompt": prompt,
+            "lyrics": lyrics,
+            "instrumental": instrumental,
+            "startSec": start_sec,
+            "endSec": end_sec,
+            "beforeSec": before_sec,
+            "afterSec": after_sec,
+            "strength": strength,
+            "seed": seed,
+            "model": model,
+            "clientTag": client_tag,
+            "idempotencyKey": idempotency_key,
+        }
+        params = {k: v for k, v in params.items() if v is not None}
+        return await self._call(METHOD_MUSIC_EDIT, params, timeout)
+
+    async def music_edit_await(
+        self,
+        *,
+        poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
+        await_timeout_s: float = DEFAULT_AWAIT_TIMEOUT_S,
+        on_progress: Optional[Callable[[dict], None]] = None,
+        **edit_args: Any,
+    ) -> dict:
+        """:meth:`music_edit` + poll until terminal; results and errors as in
+        :meth:`music_generate_await`."""
+        created = await self.music_edit(**edit_args)
+        return await self._music_wait(
+            created, poll_interval_s, await_timeout_s, on_progress
+        )
+
     async def music_get_job(self, job_id: str, *, timeout: float = 60.0) -> dict:
         """Authoritative music job snapshot; ``result.url`` is re-signed on each
         call (~30 min TTL) and ``result.lyrics`` carries model-returned lyrics
@@ -482,6 +549,17 @@ class MediaClient:
             client_tag=client_tag,
             idempotency_key=idempotency_key,
         )
+        return await self._music_wait(
+            created, poll_interval_s, await_timeout_s, on_progress
+        )
+
+    async def _music_wait(
+        self,
+        created: dict,
+        poll_interval_s: float,
+        await_timeout_s: float,
+        on_progress: Optional[Callable[[dict], None]],
+    ) -> dict:
         job_id = created["jobId"]
         if created.get("state") in _TERMINAL_JOB_STATES:
             if created.get("state") == "succeeded":

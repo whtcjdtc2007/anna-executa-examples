@@ -1,6 +1,6 @@
 // Package media implements the Executa v2 reverse JSON-RPC
 // `video/generate` / `video/get_job` / `video/cancel_job`,
-// `music/generate` / `music/get_job` / `music/cancel_job` and
+// `music/generate` / `music/edit` / `music/get_job` / `music/cancel_job` and
 // `audio/speak` / `audio/transcribe` requests that let a plugin ask its
 // host (Anna) to generate video / music / speech on its behalf.
 // Design: matrix-nexus docs/design/platform-media-generation-video-audio.md §11.2.
@@ -54,6 +54,7 @@ const (
 	MethodAudioTranscribe = "audio/transcribe"
 	// music (matrix-nexus docs/design/platform-media-generation-music.md §11.2)
 	MethodMusicGenerate  = "music/generate"
+	MethodMusicEdit      = "music/edit"
 	MethodMusicGetJob    = "music/get_job"
 	MethodMusicCancelJob = "music/cancel_job"
 
@@ -131,6 +132,29 @@ type MusicGenerateRequest struct {
 	Model             string         `json:"model,omitempty"`
 	ClientTag         string         `json:"clientTag,omitempty"`
 	IdempotencyKey    string         `json:"idempotencyKey,omitempty"`
+}
+
+// MusicEditRequest mirrors `music/edit` params. Operation is "replace"
+// (regenerate StartSec–EndSec), "extend" (add BeforeSec / AfterSec) or
+// "cover". AudioURL must be a PCM WAV in platform storage. Pass either Lyrics
+// or Instrumental=true. Limits are in the catalog under capabilities.edit; an
+// invalid field fails with ErrCodeMusicInvalidRequest and Data["field"] before
+// anything is charged.
+type MusicEditRequest struct {
+	Operation      string   `json:"operation"`
+	AudioURL       string   `json:"audioUrl"`
+	Prompt         string   `json:"prompt"`
+	Lyrics         string   `json:"lyrics,omitempty"`
+	Instrumental   bool     `json:"instrumental,omitempty"`
+	StartSec       *float64 `json:"startSec,omitempty"`  // replace; 0 is a valid start
+	EndSec         *float64 `json:"endSec,omitempty"`    // replace
+	BeforeSec      float64  `json:"beforeSec,omitempty"` // extend
+	AfterSec       float64  `json:"afterSec,omitempty"`  // extend
+	Strength       *float64 `json:"strength,omitempty"`  // replace / cover, 0–1
+	Seed           *int64   `json:"seed,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	ClientTag      string   `json:"clientTag,omitempty"`
+	IdempotencyKey string   `json:"idempotencyKey,omitempty"`
 }
 
 // MusicResult is the terminal `result` object of a succeeded music job.
@@ -395,6 +419,30 @@ func (c *Client) MusicGenerate(req MusicGenerateRequest, timeout time.Duration) 
 	return &out, nil
 }
 
+// MusicEdit submits an async job that edits existing audio; poll with
+// MusicGetJob. Jobs submitted by a plugin are not visible to the App page:
+// wait for the result and save the audio. timeout = 0 uses the default (120s).
+func (c *Client) MusicEdit(req MusicEditRequest, timeout time.Duration) (*MusicJobView, error) {
+	var out MusicJobView
+	if err := c.call(MethodMusicEdit, req, timeout, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MusicEditAwait submits with MusicEdit and polls until terminal; results and
+// errors are the same as MusicGenerateAwait.
+func (c *Client) MusicEditAwait(
+	req MusicEditRequest,
+	pollInterval, awaitTimeout time.Duration,
+) (*MusicJobView, error) {
+	created, err := c.MusicEdit(req, 0)
+	if err != nil {
+		return nil, err
+	}
+	return c.musicWait(created, pollInterval, awaitTimeout)
+}
+
 // MusicGetJob fetches the authoritative music job snapshot (re-signs result.url).
 func (c *Client) MusicGetJob(jobID string, timeout time.Duration) (*MusicJobView, error) {
 	if jobID == "" {
@@ -428,15 +476,22 @@ func (c *Client) MusicGenerateAwait(
 	req MusicGenerateRequest,
 	pollInterval, awaitTimeout time.Duration,
 ) (*MusicJobView, error) {
+	created, err := c.MusicGenerate(req, 0)
+	if err != nil {
+		return nil, err
+	}
+	return c.musicWait(created, pollInterval, awaitTimeout)
+}
+
+func (c *Client) musicWait(
+	created *MusicJobView,
+	pollInterval, awaitTimeout time.Duration,
+) (*MusicJobView, error) {
 	if pollInterval <= 0 {
 		pollInterval = 5 * time.Second
 	}
 	if awaitTimeout <= 0 {
 		awaitTimeout = 9 * time.Minute
-	}
-	created, err := c.MusicGenerate(req, 0)
-	if err != nil {
-		return nil, err
 	}
 	terminal := func(view *MusicJobView) (*MusicJobView, error, bool) {
 		switch view.State {
