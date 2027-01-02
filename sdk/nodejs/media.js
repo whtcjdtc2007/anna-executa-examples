@@ -66,6 +66,7 @@ const METHOD_AUDIO_SPEAK = "audio/speak";
 const METHOD_AUDIO_TRANSCRIBE = "audio/transcribe";
 // music (matrix-nexus docs/design/platform-media-generation-music.md §11.2)
 const METHOD_MUSIC_GENERATE = "music/generate";
+const METHOD_MUSIC_EDIT = "music/edit";
 const METHOD_MUSIC_GET_JOB = "music/get_job";
 const METHOD_MUSIC_CANCEL_JOB = "music/cancel_job";
 
@@ -308,6 +309,45 @@ class MediaClient {
     return this._call(METHOD_MUSIC_GENERATE, params, timeoutMs);
   }
 
+  /**
+   * Submit an async job that edits existing audio (`music/edit`). `operation`
+   * is `"replace"` (regenerate `startSec`–`endSec`), `"extend"` (add
+   * `beforeSec` / `afterSec`) or `"cover"`. `audioUrl` must be a PCM WAV in
+   * platform storage. Limits are in the catalog under `capabilities.edit`; an
+   * invalid field rejects with MediaError -32162 and `.data.field` before
+   * anything is charged. Resolves to the same job object as `musicGenerate`.
+   * Jobs submitted by a plugin are not visible to the App page: wait for the
+   * result here and save the audio.
+   *
+   * @param {{
+   *   operation: "replace"|"extend"|"cover",
+   *   audioUrl: string,
+   *   prompt: string,
+   *   lyrics?: string,            // pass either lyrics or instrumental: true
+   *   instrumental?: boolean,
+   *   startSec?: number, endSec?: number,       // replace
+   *   beforeSec?: number, afterSec?: number,    // extend
+   *   strength?: number,          // replace / cover, 0–1
+   *   seed?: number,
+   *   model?: string,
+   *   clientTag?: string,
+   *   idempotencyKey?: string,
+   *   timeoutMs?: number,         // default 120_000
+   * }} opts
+   */
+  musicEdit({ timeoutMs = 120_000, ...args }) {
+    const params = Object.fromEntries(
+      Object.entries(args).filter(([, value]) => value != null)
+    );
+    return this._call(METHOD_MUSIC_EDIT, params, timeoutMs);
+  }
+
+  /** `musicEdit` + poll until terminal; same options and errors as `musicGenerateAwait`. */
+  async musicEditAwait({ pollIntervalMs, awaitTimeoutMs, onProgress, ...editOpts }) {
+    const created = await this.musicEdit(editOpts);
+    return this._musicWait(created, { pollIntervalMs, awaitTimeoutMs, onProgress });
+  }
+
   /** Authoritative music job snapshot; `result.url` re-signed per call, `result.lyrics` when the model returns them. */
   musicGetJob(jobId, { timeoutMs = 60_000 } = {}) {
     return this._call(METHOD_MUSIC_GET_JOB, { jobId }, timeoutMs);
@@ -325,13 +365,15 @@ class MediaClient {
    * (carrying `.jobId`) when `awaitTimeoutMs` elapses.
    */
   async musicGenerateAwait(opts) {
-    const {
-      pollIntervalMs = 5000,
-      awaitTimeoutMs = 540_000,
-      onProgress,
-      ...genOpts
-    } = opts;
+    const { pollIntervalMs, awaitTimeoutMs, onProgress, ...genOpts } = opts;
     const created = await this.musicGenerate(genOpts);
+    return this._musicWait(created, { pollIntervalMs, awaitTimeoutMs, onProgress });
+  }
+
+  async _musicWait(
+    created,
+    { pollIntervalMs = 5000, awaitTimeoutMs = 540_000, onProgress }
+  ) {
     const jobId = created.jobId;
     const terminalError = (view) => {
       const err = view.error || {};
@@ -513,6 +555,7 @@ module.exports = {
   METHOD_VIDEO_GET_JOB,
   METHOD_VIDEO_CANCEL_JOB,
   METHOD_MUSIC_GENERATE,
+  METHOD_MUSIC_EDIT,
   METHOD_MUSIC_GET_JOB,
   METHOD_MUSIC_CANCEL_JOB,
   METHOD_AUDIO_SPEAK,
